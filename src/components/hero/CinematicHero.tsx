@@ -1,8 +1,8 @@
 'use client';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { heroConfig, heroScenes, heroScrollLength, type HeroScene, type HeroVariantName } from '@/config/hero';
+import { useEffect, useRef, useState } from 'react';
+import { heroConfig, heroScenes, type HeroScene, type HeroVariantName } from '@/config/hero';
 import { FrameSequence, deviceTier, isSlowConnection, pickFormat, type FrameManifest } from '@/lib/hero/FrameSequence';
-import { gsap, ScrollTrigger, prefersReducedMotion, scrollToTarget } from '@/lib/motion';
+import { gsap, ScrollTrigger, getLenis, prefersReducedMotion, scrollToTarget, setHeroRelease } from '@/lib/motion';
 import styles from './CinematicHero.module.css';
 
 type Mode = 'boot' | 'frames' | 'video' | 'static';
@@ -23,13 +23,13 @@ function pickVariant(): HeroVariantName {
   return 'mobile';
 }
 
-const sceneIndexAt = (scenes: HeroScene[], p: number) => {
-  for (let i = scenes.length - 1; i >= 0; i--) if (p >= scenes[i].start) return i;
-  return 0;
-};
-
 /**
- * CinematicHero — hero cinematográfico controlado pela rolagem.
+ * CinematicHero — filme de arquitetura em oito capítulos.
+ *
+ * Reprodução por etapas (Step-Based Scroll Animation): enquanto o hero ocupa a tela,
+ * a página fica parada e cada gesto intencional (roda, trackpad, toque ou teclado)
+ * toca o capítulo seguinte inteiro, em velocidade constante — ou o anterior, em sentido
+ * inverso. Ao fim do oitavo capítulo a rolagem da página é liberada naturalmente.
  *
  * Fonte de mídia (em ordem):
  *   1. Sequência de frames: {basePath}/{variante}/manifest.json  → <canvas>
@@ -44,6 +44,12 @@ export default function CinematicHero({ scenes = heroScenes, basePath = heroConf
   const videoRef = useRef<HTMLVideoElement>(null);
   const engineRef = useRef<FrameSequence | null>(null);
   const activeRef = useRef(0);
+  /** progresso atual do filme (0–1) */
+  const progressRef = useRef(0);
+  /** a apresentação é exibida automaticamente (capítulo 1) uma única vez */
+  const introRef = useRef<'pending' | 'playing' | 'done'>('pending');
+  const playRef = useRef<((i: number) => void) | null>(null);
+  const initRef = useRef(false);
 
   const [variant, setVariant] = useState<HeroVariantName | null>(null);
   const [mode, setMode] = useState<Mode>('boot');
@@ -72,16 +78,6 @@ export default function CinematicHero({ scenes = heroScenes, basePath = heroConf
       clearTimeout(t);
     };
   }, []);
-
-  /* Mapeia progresso de rolagem → progresso do filme (movimento reduzido: quadros-chave por cena) */
-  const mapProgress = useCallback(
-    (p: number) => {
-      if (!reduced) return p;
-      const s = scenes[sceneIndexAt(scenes, p)];
-      return s.id === scenes[scenes.length - 1].id ? s.start : (s.start + s.end) / 2;
-    },
-    [reduced, scenes],
-  );
 
   /* Mídia */
   useEffect(() => {
@@ -135,8 +131,7 @@ export default function CinematicHero({ scenes = heroScenes, basePath = heroConf
           onError: () => !cancelled && setMode('static'),
         });
         engineRef.current = engine;
-        const st = ScrollTrigger.getById('cinematic-hero');
-        engine.setProgress(mapProgress(st?.progress ?? 0), true);
+        engine.setProgress(progressRef.current, true);
         engine.start();
         setMode('frames');
       } catch {
@@ -150,41 +145,291 @@ export default function CinematicHero({ scenes = heroScenes, basePath = heroConf
       engineRef.current?.destroy();
       engineRef.current = null;
     };
-  }, [variant, basePath, reduced, mapProgress]);
+  }, [variant, basePath, reduced]);
 
-  /* Rolagem → progresso, cena ativa, indicadores */
+  /* Capítulos: gestos → reprodução automática e completa do capítulo seguinte/anterior */
   useEffect(() => {
     const root = rootRef.current;
     if (!root) return;
-    let vidRaf = 0;
-    const ctx = gsap.context(() => {
-      ScrollTrigger.create({
-        id: 'cinematic-hero',
-        trigger: root,
-        start: 'top top',
-        end: 'bottom bottom',
-        onUpdate: (self) => {
-          const p = self.progress;
-          const mp = mapProgress(p);
-          engineRef.current?.setProgress(mp);
-          root.style.setProperty('--hero-p', p.toFixed(4));
-          const v = videoRef.current;
-          if (v && v.duration && !vidRaf) {
-            vidRaf = requestAnimationFrame(() => {
-              vidRaf = 0;
-              v.currentTime = Math.min(v.duration - 0.05, mp * v.duration);
-            });
-          }
-          const i = sceneIndexAt(scenes, p);
-          if (i !== activeRef.current) {
-            activeRef.current = i;
-            setActive(i);
-          }
-        },
-      });
+    const cfg = heroConfig.chapters;
+    const last = scenes.length - 1;
+    const rest = (i: number) => scenes[i].end;
+    const isReduced = prefersReducedMotion();
 
-      // Saída: a cena sobe mais devagar que a página e escurece — a seção seguinte "entra" pela fachada
-      if (!prefersReducedMotion()) {
+    /** locked: a página não rola, gestos trocam de capítulo
+     *  guard: o filme terminou; absorve a inércia do último gesto antes de liberar
+     *  free: rolagem normal da página (no topo, um gesto pode reabrir o filme) */
+    let lock: 'locked' | 'guard' | 'free' = 'locked';
+    let playing = false;
+    let tween: gsap.core.Tween | null = null;
+    let watchdog = 0;
+    let waitTimer = 0;
+    let guardTimer = 0;
+    let vidRaf = 0;
+    const proxy = { p: 0 };
+
+    const atTop = () => window.scrollY <= 2 && (getLenis()?.scroll ?? 0) <= 2;
+
+    const apply = (p: number) => {
+      progressRef.current = p;
+      engineRef.current?.setProgress(p, true);
+      root.style.setProperty('--hero-p', p.toFixed(4));
+      const v = videoRef.current;
+      if (v && v.duration && !vidRaf) {
+        vidRaf = requestAnimationFrame(() => {
+          vidRaf = 0;
+          v.currentTime = Math.min(v.duration - 0.05, progressRef.current * v.duration);
+        });
+      }
+    };
+
+    const setChapter = (i: number) => {
+      if (i === activeRef.current) return;
+      activeRef.current = i;
+      setActive(i);
+    };
+
+    const setLock = (m: typeof lock) => {
+      lock = m;
+      root.dataset.chapters = m;
+      if (m === 'free') getLenis()?.start();
+      else getLenis()?.stop();
+    };
+
+    /** Frames do capítulo atual e dos vizinhos chegam antes de serem pedidos */
+    const prefetchAround = (i: number) => {
+      const r: [number, number][] = [];
+      if (i < last) r.push([rest(i), rest(i + 1)]);
+      if (i > 0) r.push([rest(i), rest(i - 1)]);
+      if (i < last - 1) r.push([rest(i + 1), rest(i + 2)]);
+      engineRef.current?.prefetch(r);
+    };
+
+    const finish = (i: number, forward: boolean) => {
+      playing = false;
+      clearTimeout(watchdog);
+      tween = null;
+      prefetchAround(i);
+      if (i === last && forward) {
+        // Fim do filme: deixa a inércia do gesto morrer e então devolve a rolagem
+        setLock('guard');
+        clearTimeout(guardTimer);
+        guardTimer = window.setTimeout(() => lock === 'guard' && setLock('free'), cfg.gestureGapMs + 180);
+      }
+    };
+
+    const play = (i: number) => {
+      if (i < 0 || i > last) return;
+      const from = progressRef.current;
+      const to = rest(i);
+      const forward = to >= from;
+      setChapter(i);
+      if (lock !== 'locked') setLock('locked');
+      tween?.kill();
+      clearTimeout(watchdog);
+      clearTimeout(waitTimer);
+      if (isReduced || reduced || Math.abs(to - from) < 1e-4) {
+        apply(to);
+        finish(i, forward);
+        return;
+      }
+      playing = true;
+      const engine = engineRef.current;
+      engine?.prefetch([[from, to]]);
+      const dur = Math.min(cfg.maxSeconds, Math.max(cfg.minSeconds, Math.abs(to - from) * cfg.filmSeconds));
+      const start = () => {
+        proxy.p = from;
+        tween = gsap.to(proxy, {
+          p: to,
+          duration: dur,
+          ease: cfg.ease,
+          overwrite: true,
+          onUpdate: () => apply(proxy.p),
+          onComplete: () => finish(i, forward),
+        });
+        // nunca prende o visitante: se o tween não terminar, conclui à força
+        watchdog = window.setTimeout(() => {
+          tween?.kill();
+          apply(to);
+          finish(i, forward);
+        }, dur * 1000 + 1500);
+      };
+      // Espera curta pelos frames do trecho (pré-carregamento); depois toca de qualquer forma
+      const t0 = performance.now();
+      const waitReady = () => {
+        const ok = !engine || engineRef.current !== engine || engine.readiness(from, to) >= 0.6;
+        if (ok || performance.now() - t0 > cfg.maxWaitMs) start();
+        else waitTimer = window.setTimeout(waitReady, 60);
+      };
+      waitReady();
+    };
+    playRef.current = (i: number) => play(i);
+
+    const step = (dir: 1 | -1) => {
+      if (playing) return;
+      const next = activeRef.current + dir;
+      if (next < 0) return;
+      if (next > last) return setLock('free');
+      play(next);
+    };
+
+    /* Estado inicial: no topo, o filme começa no capítulo 1; abaixo dele, já terminou.
+       (Se o efeito for reexecutado, o capítulo em curso é preservado.) */
+    if (!initRef.current) {
+      initRef.current = true;
+      if (atTop()) {
+        apply(0);
+      } else {
+        apply(1);
+        activeRef.current = last;
+        setActive(last);
+        introRef.current = 'done';
+      }
+    } else {
+      apply(progressRef.current);
+    }
+    setLock(atTop() && !(activeRef.current === last && progressRef.current >= 1) ? 'locked' : 'free');
+    prefetchAround(activeRef.current);
+
+    /* ── Roda / trackpad ── */
+    let lastWheelT = 0;
+    let lastAbs = 0;
+    let lastAcceptT = 0;
+    const isFresh = (abs: number, now: number, gap: number) =>
+      gap > cfg.gestureGapMs || (abs > 24 && abs > lastAbs * 1.8 && now - lastAcceptT > 450);
+
+    const ignoreTarget = (t: EventTarget | null) =>
+      t instanceof Element && !!t.closest('dialog, [data-hero-ignore]');
+
+    const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || ignoreTarget(e.target)) return;
+      const now = performance.now();
+      const gap = now - lastWheelT;
+      lastWheelT = now;
+      const d = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * window.innerHeight : e.deltaY;
+      const abs = Math.abs(d);
+      const fresh = abs >= 4 && isFresh(abs, now, gap);
+      lastAbs = abs;
+      const dir: 1 | -1 = d > 0 ? 1 : -1;
+
+      if (lock === 'free') {
+        if (!fresh || !atTop()) return;
+        const target = activeRef.current + dir;
+        if (target < 0 || target > last) return; // rolagem normal
+        e.preventDefault();
+        lastAcceptT = now;
+        play(target);
+        return;
+      }
+
+      e.preventDefault();
+      if (lock === 'guard') {
+        clearTimeout(guardTimer);
+        if (fresh) {
+          lastAcceptT = now;
+          if (dir < 0) return play(last - 1);
+          setLock('free'); // gesto novo para baixo: devolve a página
+          return;
+        }
+        guardTimer = window.setTimeout(() => lock === 'guard' && setLock('free'), cfg.gestureGapMs + 180);
+        return;
+      }
+
+      if (playing || !fresh) return;
+      lastAcceptT = now;
+      step(dir);
+    };
+
+    /* ── Toque ── */
+    let startY = 0;
+    let fired = false;
+    let tracking = false;
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length !== 1 || ignoreTarget(e.target)) {
+        tracking = false;
+        return;
+      }
+      tracking = true;
+      fired = false;
+      startY = e.touches[0].clientY;
+      if (lock === 'guard') setLock('free'); // no toque não há inércia a absorver
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      if (!tracking) return;
+      const dy = startY - e.touches[0].clientY; // > 0: avançar (dedo sobe)
+      if (lock === 'free') {
+        if (!atTop()) return;
+        const dir: 1 | -1 = dy > 0 ? 1 : -1;
+        const target = activeRef.current + dir;
+        if (target < 0 || target > last) return;
+        if (e.cancelable) e.preventDefault();
+        if (!fired && Math.abs(dy) > cfg.touchThreshold) {
+          fired = true;
+          play(target);
+        }
+        return;
+      }
+      if (e.cancelable) e.preventDefault();
+      if (fired || playing || Math.abs(dy) < cfg.touchThreshold) return;
+      fired = true;
+      step(dy > 0 ? 1 : -1);
+    };
+
+    /* ── Teclado ── */
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+      const el = e.target as HTMLElement | null;
+      if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || ignoreTarget(el))) return;
+      const down = e.key === 'ArrowDown' || e.key === 'PageDown' || (e.key === ' ' && !e.shiftKey);
+      const up = e.key === 'ArrowUp' || e.key === 'PageUp' || (e.key === ' ' && e.shiftKey);
+      if (!down && !up) return;
+      if (e.key === ' ' && el && /^(BUTTON|A)$/.test(el.tagName)) return;
+      const dir: 1 | -1 = down ? 1 : -1;
+      if (lock === 'free') {
+        const target = activeRef.current + dir;
+        if (!atTop() || target < 0 || target > last) return;
+        e.preventDefault();
+        play(target);
+        return;
+      }
+      if (lock === 'guard') {
+        if (down) return setLock('free');
+        e.preventDefault();
+        return play(last - 1);
+      }
+      e.preventDefault();
+      step(dir);
+    };
+
+    /* Qualquer rolagem externa (barra de rolagem, âncora, busca) libera a página */
+    const onScroll = () => {
+      if (lock !== 'free' && window.scrollY > 2) {
+        tween?.kill();
+        playing = false;
+        clearTimeout(watchdog);
+        setLock('free');
+      }
+    };
+
+    /* Navegação programática (menu, "Pular apresentação") */
+    setHeroRelease(() => {
+      if (lock === 'free') return;
+      tween?.kill();
+      playing = false;
+      clearTimeout(watchdog);
+      clearTimeout(waitTimer);
+      setLock('free');
+    });
+
+    window.addEventListener('wheel', onWheel, { passive: false, capture: true });
+    window.addEventListener('touchstart', onTouchStart, { passive: true, capture: true });
+    window.addEventListener('touchmove', onTouchMove, { passive: false, capture: true });
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('scroll', onScroll, { passive: true });
+
+    /* Saída: a cena sobe mais devagar que a página e escurece — a seção seguinte "entra" pela fachada */
+    const ctx = gsap.context(() => {
+      if (!isReduced) {
         gsap.fromTo(
           stageRef.current,
           { yPercent: 0, '--exit': 0 },
@@ -192,13 +437,13 @@ export default function CinematicHero({ scenes = heroScenes, basePath = heroConf
             yPercent: 32,
             '--exit': 1,
             ease: 'none',
-            scrollTrigger: { trigger: root, start: 'bottom bottom', end: 'bottom top', scrub: true },
+            scrollTrigger: { trigger: root, start: 'top top', end: 'bottom top', scrub: true },
           },
         );
       }
     }, root);
 
-    // Pausa o desenho quando o hero não está visível
+    /* Pausa o desenho quando o hero não está visível */
     const io = new IntersectionObserver(([e]) => {
       if (e.isIntersecting) engineRef.current?.start();
       else engineRef.current?.pause();
@@ -206,11 +451,32 @@ export default function CinematicHero({ scenes = heroScenes, basePath = heroConf
     io.observe(root);
 
     return () => {
+      window.removeEventListener('wheel', onWheel, { capture: true });
+      window.removeEventListener('touchstart', onTouchStart, { capture: true });
+      window.removeEventListener('touchmove', onTouchMove, { capture: true });
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('scroll', onScroll);
+      setHeroRelease(null);
+      tween?.kill();
+      clearTimeout(watchdog);
+      clearTimeout(waitTimer);
+      clearTimeout(guardTimer);
+      cancelAnimationFrame(vidRaf);
+      playRef.current = null;
       ctx.revert();
       io.disconnect();
-      cancelAnimationFrame(vidRaf);
+      getLenis()?.start();
+      delete root.dataset.chapters;
     };
-  }, [scenes, mapProgress, mode]);
+  }, [scenes, reduced]);
+
+  /* Abertura: o capítulo 1 toca sozinho assim que o primeiro quadro está na tela */
+  useEffect(() => {
+    if (introRef.current !== 'pending') return;
+    if (!(firstFrame || mode === 'static')) return;
+    introRef.current = 'done';
+    if (activeRef.current === 0 && progressRef.current === 0) playRef.current?.(0);
+  }, [firstFrame, mode]);
 
   /* A altura do hero depende da variante: recalcula todos os gatilhos da página */
   useEffect(() => {
@@ -220,11 +486,21 @@ export default function CinematicHero({ scenes = heroScenes, basePath = heroConf
   }, [variant, reduced]);
 
   const skip = () => {
+    tweenSkip();
     const next = document.querySelector<HTMLElement>(nextSelector);
     if (next) scrollToTarget(next);
   };
 
-  const len = variant ? (reduced ? heroScrollLength.reducedMotion : heroScrollLength[variant]) : heroScrollLength.desktop;
+  /** "Pular apresentação": leva o filme ao último quadro e libera a página */
+  const tweenSkip = () => {
+    introRef.current = 'done';
+    progressRef.current = 1;
+    engineRef.current?.setProgress(1, true);
+    rootRef.current?.style.setProperty('--hero-p', '1');
+    activeRef.current = total - 1;
+    setActive(total - 1);
+  };
+
   const current = scenes[active];
   const ended = current.id === scenes[scenes.length - 1].id;
 
@@ -233,7 +509,6 @@ export default function CinematicHero({ scenes = heroScenes, basePath = heroConf
       ref={rootRef}
       id="inicio"
       className={styles.hero}
-      style={{ '--hero-len': `${len}` } as React.CSSProperties}
       data-mode={mode}
       data-ready={firstFrame ? '' : undefined}
       data-ended={ended ? '' : undefined}
@@ -260,7 +535,7 @@ export default function CinematicHero({ scenes = heroScenes, basePath = heroConf
         </div>
 
         <p id="hero-desc" className="sr-only">
-          Sequência cinematográfica controlada pela rolagem: a residência surge como projeto, passa pelo terreno, pela fundação, pela estrutura e
+          Filme em oito capítulos: cada gesto de rolagem toca o capítulo seguinte. A residência surge como projeto, passa pelo terreno, pela fundação, pela estrutura e
           pelos acabamentos até ser revelada pronta ao entardecer, terminando na sala de estar.
         </p>
 

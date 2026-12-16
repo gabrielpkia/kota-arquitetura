@@ -75,67 +75,136 @@ export const site = {
   projects: {
     eyebrow: 'Projetos selecionados',
     title: ['Obras que contam', 'a mesma história.'],
+    /** Nota discreta no cabeçalho da seção (null oculta) */
+    note: 'Perspectivas de projeto' as string | null,
+    /**
+     * Projetos reais do escritório. Os títulos descrevem o que as imagens mostram;
+     * troque por nomes oficiais quando houver. Localização, ano e área ficam ocultos
+     * enquanto forem null. Imagens em /public/media/projetos ({arquivo}.webp + {arquivo}-sm.webp).
+     *
+     * layout.col: colunas na grade de 12 (desktop) · layout.offset: recuo vertical 0–3
+     */
     items: [
       {
-        id: 'projeto-01',
-        name: 'Residência I', // PROVISÓRIO
-        location: 'Cidade, UF', // PROVISÓRIO
-        year: '—', // PROVISÓRIO
-        area: '— m²', // PROVISÓRIO
-        category: 'Residencial',
-        format: 'landscape',
-        image: '/media/images/projeto-01',
-        gallery: ['/media/images/projeto-01', '/media/images/servico-residencial', '/media/images/manifesto'],
-        concept:
-          'Texto provisório. Descreva aqui o conceito do projeto: a relação com o terreno, a orientação solar, os materiais e a forma de habitar que orientou as decisões.',
+        id: 'residencia-dois-pavimentos',
+        name: 'Residência em dois pavimentos',
+        category: 'Arquitetura residencial',
+        location: null as string | null,
+        year: null as string | null,
+        area: null as string | null,
+        concept: null as string | null,
+        layout: { col: '1 / span 7', offset: 0 },
+        images: [
+          { src: '/media/projetos/residencia-dois-pavimentos-01', w: 1024, h: 1024, alt: 'Fachada frontal da residência em dois pavimentos, com volume branco, madeira e guarda-corpo de vidro' },
+          { src: '/media/projetos/residencia-dois-pavimentos-02', w: 1024, h: 1024, alt: 'Área de lazer da residência com piscina, deck e varanda em madeira' },
+        ],
       },
       {
-        id: 'projeto-02',
-        name: 'Residência II', // PROVISÓRIO
-        location: 'Cidade, UF',
-        year: '—',
-        area: '— m²',
-        category: 'Residencial',
-        format: 'portrait',
-        image: '/media/images/projeto-02',
-        gallery: ['/media/images/projeto-02', '/media/images/servico-interiores'],
-        concept: 'Texto provisório. Conceito, implantação, materiais e resultado.',
+        id: 'estar-jantar',
+        name: 'Estar e jantar',
+        category: 'Interiores',
+        location: null as string | null,
+        year: null as string | null,
+        area: null as string | null,
+        concept: null as string | null,
+        layout: { col: '9 / -1', offset: 3 },
+        images: [
+          { src: '/media/projetos/estar-jantar-03', w: 1280, h: 1600, alt: 'Sala de jantar com painel de madeira, quadros e pendente de globos' },
+          { src: '/media/projetos/estar-jantar-02', w: 1280, h: 1600, alt: 'Sala de estar com sofá curvo, estante em madeira e cortinas de linho' },
+          { src: '/media/projetos/estar-jantar-01', w: 1280, h: 1600, alt: 'Painel de TV e estante em madeira clara na sala de estar' },
+        ],
       },
       {
-        id: 'projeto-03',
-        name: 'Casa em obra', // PROVISÓRIO
-        location: 'Cidade, UF',
-        year: '—',
-        area: '— m²',
-        category: 'Acompanhamento de obra',
-        format: 'landscape',
-        image: '/media/images/projeto-03',
-        gallery: ['/media/images/projeto-03', '/media/images/servico-obra'],
-        concept: 'Texto provisório. Conceito, implantação, materiais e resultado.',
+        id: 'residencia-terrea',
+        name: 'Residência térrea',
+        category: 'Arquitetura residencial',
+        location: null as string | null,
+        year: null as string | null,
+        area: null as string | null,
+        concept: null as string | null,
+        layout: { col: '3 / -1', offset: 0 },
+        images: [
+          { src: '/media/projetos/residencia-terrea-01', w: 1600, h: 900, alt: 'Residência térrea ao entardecer, com garagem coberta, brises verticais e paisagismo' },
+        ],
       },
       {
-        id: 'projeto-04',
-        name: 'Pavilhão', // PROVISÓRIO
-        location: 'Cidade, UF',
-        year: '—',
-        area: '— m²',
-        category: 'Comercial',
-        format: 'portrait',
-        image: '/media/images/projeto-04',
-        gallery: ['/media/images/projeto-04', '/media/images/servico-comercial'],
-        concept: 'Texto provisório. Conceito, implantação, materiais e resultado.',
+        id: 'fachada-pergolado',
+        name: 'Fachada com pergolado',
+        category: 'Arquitetura residencial',
+        location: null as string | null,
+        year: null as string | null,
+        area: null as string | null,
+        concept: null as string | null,
+        layout: { col: '1 / span 6', offset: 0 },
+        images: [
+          { src: '/media/projetos/fachada-pergolado-01', w: 1198, h: 896, alt: 'Fachada com pergolado de madeira e grandes esquadrias abertas para a cozinha e o estar' },
+        ],
       },
       {
-        id: 'projeto-05',
-        name: 'Implantação', // PROVISÓRIO
-        location: 'Cidade, UF',
-        year: '—',
-        area: '— m²',
-        category: 'Residencial',
-        format: 'wide',
-        image: '/media/images/projeto-05',
-        gallery: ['/media/images/projeto-05', '/media/images/projeto-01'],
-        concept: 'Texto provisório. Conceito, implantação, materiais e resultado.',
+        id: 'quarto-bebe',
+        name: 'Quarto de bebê',
+        category: 'Interiores',
+        location: null as string | null,
+        year: null as string | null,
+        area: null as string | null,
+        concept: null as string | null,
+        layout: { col: '8 / span 4', offset: 2 },
+        images: [
+          { src: '/media/projetos/quarto-bebe-01', w: 1280, h: 1600, alt: 'Quarto de bebê com boiserie azul, berço de madeira e poltrona' },
+          { src: '/media/projetos/quarto-bebe-02', w: 1280, h: 1600, alt: 'Cômoda com palhinha e papel de parede xadrez no quarto de bebê' },
+        ],
+      },
+      {
+        id: 'area-gourmet',
+        name: 'Área gourmet',
+        category: 'Arquitetura residencial',
+        location: null as string | null,
+        year: null as string | null,
+        area: null as string | null,
+        concept: null as string | null,
+        layout: { col: '1 / span 8', offset: 0 },
+        images: [
+          { src: '/media/projetos/area-gourmet-01', w: 1600, h: 900, alt: 'Área gourmet com forro de madeira, mesa para dez lugares e jardim' },
+        ],
+      },
+      {
+        id: 'patio-piscina',
+        name: 'Pátio com piscina',
+        category: 'Arquitetura residencial',
+        location: null as string | null,
+        year: null as string | null,
+        area: null as string | null,
+        concept: null as string | null,
+        layout: { col: '10 / -1', offset: 2 },
+        images: [
+          { src: '/media/projetos/patio-piscina-01', w: 1024, h: 1280, alt: 'Pátio com piscina estreita, deck de madeira e muro de pedra' },
+        ],
+      },
+      {
+        id: 'lavabo',
+        name: 'Lavabo',
+        category: 'Interiores',
+        location: null as string | null,
+        year: null as string | null,
+        area: null as string | null,
+        concept: null as string | null,
+        layout: { col: '2 / span 4', offset: 0 },
+        images: [
+          { src: '/media/projetos/lavabo-01', w: 1280, h: 1600, alt: 'Lavabo com painel de madeira, espelho redondo e bancada de pedra' },
+        ],
+      },
+      {
+        id: 'sala-tv',
+        name: 'Sala de TV',
+        category: 'Interiores',
+        location: null as string | null,
+        year: null as string | null,
+        area: null as string | null,
+        concept: null as string | null,
+        layout: { col: '8 / span 4', offset: 2 },
+        images: [
+          { src: '/media/projetos/sala-tv-01', w: 1280, h: 1600, alt: 'Sala de TV com painel em madeira escura e nichos iluminados' },
+        ],
       },
     ],
   },

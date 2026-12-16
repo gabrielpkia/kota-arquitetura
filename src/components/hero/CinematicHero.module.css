@@ -2,8 +2,8 @@
 
 .hero {
   position: relative;
-  height: calc(var(--hero-len, 600) * 1vh);
-  height: calc(var(--hero-len, 600) * 1svh);
+  height: 100vh;
+  height: 100svh;
   background: var(--c-black);
   color: var(--c-ivory);
 }

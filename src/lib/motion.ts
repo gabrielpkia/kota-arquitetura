@@ -19,13 +19,19 @@ let lenis: Lenis | null = null;
 export const setLenis = (l: Lenis | null) => (lenis = l);
 export const getLenis = () => lenis;
 
+/** O hero por capítulos registra aqui como liberar a página (navegação programática nunca fica presa) */
+let heroRelease: (() => void) | null = null;
+export const setHeroRelease = (fn: (() => void) | null) => (heroRelease = fn);
+
 export const prefersReducedMotion = () =>
   typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** Rolagem programática coerente com o Lenis (ou nativa, em movimento reduzido) */
 export function scrollToTarget(target: string | HTMLElement | number, opts: { offset?: number; immediate?: boolean } = {}) {
+  heroRelease?.();
   const l = getLenis();
   if (l) {
+    l.start();
     l.scrollTo(target as never, { offset: opts.offset ?? 0, immediate: opts.immediate, duration: 1.6, easing: (t: number) => 1 - Math.pow(1 - t, 4) });
     return;
   }

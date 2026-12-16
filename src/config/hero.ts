@@ -44,6 +44,26 @@ export const heroConfig = {
   slowConnectionStride: 3,
   /** Mostrar o indicador de carregamento somente após este atraso (ms) */
   loaderDelay: 450,
+  /**
+   * Reprodução por capítulos (Step-Based Scroll Animation).
+   * Cada gesto de rolagem toca o capítulo seguinte (ou o anterior, em sentido inverso)
+   * em velocidade constante: duração = extensão do capítulo × filmSeconds.
+   */
+  chapters: {
+    /** Duração do filme inteiro, em segundos — define a velocidade constante */
+    filmSeconds: 13,
+    /** Limites de duração de um capítulo (s) */
+    minSeconds: 0.9,
+    maxSeconds: 2.8,
+    /** Curva de cada capítulo: arranque e pouso suaves, sem "quique" */
+    ease: 'sine.inOut',
+    /** Intervalo sem eventos de roda que separa dois gestos (ms) — absorve a inércia do trackpad */
+    gestureGapMs: 220,
+    /** Deslocamento mínimo do dedo para valer como gesto (px) */
+    touchThreshold: 36,
+    /** Espera máxima pelos frames do capítulo antes de tocá-lo (ms) */
+    maxWaitMs: 700,
+  },
   /** Vídeo alternativo (opcional): usado se não houver sequência de frames */
   video: { webm: asset('/media/hero/{variant}/hero.webm'), mp4: asset('/media/hero/{variant}/hero.mp4') },
 } as const;

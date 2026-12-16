@@ -75,6 +75,8 @@ export class FrameSequence {
   private cssW = 0;
   private cssH = 0;
   private controllers = new Set<AbortController>();
+  /** Trechos (em índices de frame) com prioridade de carregamento: os capítulos vizinhos */
+  private priority: [number, number][] = [];
 
   constructor(o: FrameSequenceOptions) {
     this.o = o;
@@ -123,6 +125,35 @@ export class FrameSequence {
       this.smoothed = t;
       this.dirty = true;
     }
+  }
+
+  /**
+   * Prioriza o carregamento dos trechos informados (progresso 0–1), na ordem dada.
+   * Usado para ter o próximo capítulo pronto antes que o visitante peça por ele.
+   */
+  prefetch(ranges: [number, number][]) {
+    const n = this.o.manifest.frameCount;
+    this.priority = ranges.map(([a, b]) => {
+      const i = Math.round(Math.min(1, Math.max(0, a)) * (n - 1));
+      const j = Math.round(Math.min(1, Math.max(0, b)) * (n - 1));
+      return [i, j] as [number, number];
+    });
+    this.pump();
+  }
+
+  /** Fração (0–1) dos frames utilizáveis já prontos num trecho do filme */
+  readiness(a: number, b: number) {
+    const n = this.o.manifest.frameCount;
+    let i = Math.round(Math.min(a, b) * (n - 1));
+    const j = Math.round(Math.max(a, b) * (n - 1));
+    let total = 0;
+    let ok = 0;
+    for (; i <= j; i++) {
+      if (!this.isUsable(i)) continue;
+      total++;
+      if (this.state[i] === 2) ok++;
+    }
+    return total ? ok / total : 1;
   }
 
   resize() {
@@ -251,12 +282,19 @@ export class FrameSequence {
         if (this.state[idx] === 0 && this.isUsable(idx)) return idx;
       }
     }
-    // 2) passada grossa → fina
+    // 2) capítulos vizinhos (prefetch), do início ao fim de cada trecho
+    for (const [a, b] of this.priority) {
+      const dir = b >= a ? 1 : -1;
+      for (let i = a; dir > 0 ? i <= b : i >= b; i += dir) {
+        if (this.state[i] === 0 && this.isUsable(i)) return i;
+      }
+    }
+    // 3) passada grossa → fina
     while (this.coarseCursor < this.coarseOrder.length) {
       const i = this.coarseOrder[this.coarseCursor++];
       if (this.state[i] === 0) return i;
     }
-    // 3) recarrega descartados (se o cache permitir)
+    // 4) recarrega descartados (se o cache permitir)
     if (this.readyCount < this.o.cacheLimit) {
       for (const i of this.usable) if (this.state[i] === 0) return i;
     }

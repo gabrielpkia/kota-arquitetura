@@ -9,7 +9,7 @@ Next.js (export estático) · TypeScript · GSAP + ScrollTrigger · Lenis · Can
 
 Este ambiente **não tem acesso a uma ferramenta capaz de renderizar uma animação arquitetônica fotorrealista** (Blender Cycles, Unreal Engine 5, V-Ray, Corona ou um modelo de vídeo generativo). Por isso:
 
-- **A infraestrutura do hero está completa:** sequência de frames em canvas sincronizada com a rolagem, carregamento progressivo, cache, variantes por proporção, fallback em vídeo e em imagem estática, movimento reduzido e opção de pular a apresentação.
+- **A infraestrutura do hero está completa:** sequência de frames em canvas reproduzida por capítulos (cada gesto de rolagem toca uma etapa inteira), carregamento progressivo, cache, variantes por proporção, fallback em vídeo e em imagem estática, movimento reduzido e opção de pular a apresentação.
 - **Os frames incluídos são uma prévia técnica (animatic)**, gerados por `scripts/generate-placeholders.mjs`: um desenho arquitetônico em perspectiva da **mesma residência**, com a mesma implantação, os mesmos movimentos de câmera e a mesma cronologia do roteiro (vista aérea → projeto → terreno → fundação → estrutura → acabamentos → revelação → interior). Cada frame traz o selo “Prévia técnica · animatic provisório”.
 - **O animatic não é o resultado cinematográfico final.** Ele valida o sistema e serve de referência de câmera e de tempo para o estúdio de 3D. O filme definitivo entra com um único comando (veja *Substituir pelo filme definitivo*).
 - As imagens das seções também são **pranchas provisórias** (desenhos gerados), marcadas como “Imagem provisória”.
@@ -42,7 +42,7 @@ Fonte: pasta do Google Drive com o kit da marca (logo, cartão, timbrado, placa,
 - Endereço completo (oculto enquanto `address: null`).
 
 Já informados pelo cliente: arquiteto **Marco Tullio Fonseca**, **CAU A334704-4**, **Itapuranga — GO**.
-- Projetos realizados: fotografias, nomes, locais, anos, áreas e textos de conceito.
+- Nomes oficiais, locais, anos, áreas e textos de conceito dos projetos.
 - Domínio definitivo (`site.url`).
 
 ## Instalação
@@ -107,7 +107,8 @@ Tudo fica em **`src/config/site.ts`**. Os campos provisórios estão marcados co
 
 - Nome do escritório, contatos, WhatsApp (somente dígitos com DDI e DDD), e-mail, Instagram, cidade.
 - **CAU:** `cau: null` não exibe nada. Preencha só com o registro real.
-- **Projetos:** os 5 itens são **vagas de exemplo**. Nenhuma obra, prêmio, depoimento ou registro foi inventado. Substitua nome, local, ano, área, categoria, imagens e texto de conceito.
+- **Projetos:** 9 projetos reais do escritório (13 imagens em `public/media/projetos/`), agrupados por obra quando a identificação foi possível (a residência em dois pavimentos e a área da piscina foram confirmadas pelas pranchas técnicas). Os títulos descrevem o que as imagens mostram. Localização, ano, área e conceito ficam ocultos enquanto forem `null`; preencha só com dados reais. `layout.col` e `layout.offset` controlam a posição de cada projeto na grade editorial.
+- **Galeria:** clique num projeto para abrir a galeria em tela cheia. As imagens aparecem inteiras, sem recorte. Navegue pelas setas do teclado, pelos botões, pelas miniaturas ou arrastando para o lado no celular. Esc fecha.
 - `placeholderMode = true` exibe os selos “Conteúdo provisório”. Mude para `false` ao publicar o conteúdo real.
 
 ### Roteiro do hero — `src/config/hero-scenes.json`
@@ -124,7 +125,7 @@ Tudo fica em **`src/config/site.ts`**. Os campos provisórios estão marcados co
 | 08 | A imersão | 95 % | 100 % | — (transição para o manifesto) |
 
 Cada cena tem `title` (linhas definidas à mão, sem quebra automática), `script` (palavra manuscrita), `body`, `note` (anotação manuscrita do arquiteto) e `subtitle`.
-`scrollLengthVh` define a duração da rolagem: 600vh no desktop, 560vh no tablet, 520vh no mobile e 320vh com movimento reduzido.
+`start`/`end` definem o trecho do filme de cada capítulo. A velocidade de reprodução fica em `heroConfig.chapters` (`src/config/hero.ts`). (`scrollLengthVh` não é mais usado pelo site, só pelo gerador da prévia.)
 
 > Se o filme definitivo tiver outro tempo por cena, ajuste `start`/`end` aqui. O texto acompanha o filme automaticamente.
 
@@ -178,19 +179,35 @@ Substitua os arquivos em `public/media/images/` mantendo os nomes, ou altere os 
 
 `CinematicHero` → `FrameSequence` (src/lib/hero/FrameSequence.ts)
 
+### Reprodução por capítulos (Step-Based Scroll Animation)
+
+- O hero ocupa uma tela (100svh). Enquanto ele está no topo, a página não rola: **cada gesto intencional toca o capítulo seguinte inteiro**, sozinho, em velocidade constante (`duração = extensão do capítulo × filmSeconds`, com arranque e pouso suaves). Rolar para cima toca o capítulo anterior em sentido inverso.
+- **Gestos:** roda do mouse, trackpad (a inércia é absorvida: um gesto longo vale uma etapa, e um gesto novo sobre a inércia é reconhecido), toque (deslizar ≥ 36 px) e teclado (↓ ↑ PageDown PageUp Espaço).
+- Durante a reprodução, novos gestos são ignorados: não há saltos nem interrupções.
+- O capítulo 1 toca automaticamente assim que o primeiro quadro aparece.
+- **Ao fim do 8º capítulo** a inércia do último gesto é absorvida e a rolagem da página é devolvida. O gesto seguinte rola a página normalmente. De volta ao topo, um gesto para cima reabre o filme em sentido inverso.
+- **Pré-carregamento:** os frames do capítulo seguinte, do anterior e do próximo depois dele têm prioridade. Antes de tocar, o hero espera até 0,7 s pelos frames do trecho e então toca de qualquer forma.
+- **Nunca prende o visitante:** “Pular apresentação”, os links do menu, a barra de rolagem e as âncoras liberam a página. Um vigia conclui à força um capítulo que não termine. Se os frames falharem, os capítulos seguem com a imagem estática. Sem JavaScript, o hero é só uma tela e a página rola normalmente.
+
 1. **Variante por proporção:** largura/altura ≥ 1,45 → desktop; ≥ 0,85 → tablet; abaixo disso → mobile. É reavaliada ao redimensionar ou girar a tela.
 2. **Primeiro quadro em HTML** (`<picture>` + `<link rel="preload">` por proporção), visível antes do JavaScript, sem layout shift.
-3. **Carregamento progressivo:** frame 0 → último → passada grossa → fina (32, 16, 8, 4, 2, 1). A vizinhança do quadro atual, com viés na direção da rolagem, fura a fila.
+3. **Carregamento progressivo:** frame 0 → último → vizinhança do quadro atual → capítulos vizinhos → passada grossa → fina (32, 16, 8, 4, 2, 1).
 4. **Cache limitado** pela memória do aparelho (480/200/90 frames). Os mais distantes são descartados (`ImageBitmap.close()`).
 5. **Sem flashes:** se o quadro exato não chegou, desenha o mais próximo já decodificado, e o canvas nunca é limpo.
-6. **Um único rAF** (ticker do GSAP + Lenis), suavização independente da taxa de quadros, pausa fora da tela.
+6. **Um único rAF** (ticker do GSAP + Lenis), pausa fora da tela.
 7. **DPR controlado** (máx. 2; 1 em aparelhos fracos), sem alocar mais pixels do que a fonte oferece.
 8. **Conexão lenta / economia de dados:** carrega 1 a cada 3 frames.
 9. **Fallbacks:** sem manifesto → vídeo (`currentTime`) → poster estático.
-10. **`prefers-reduced-motion`:** rolagem nativa, 320vh e um quadro-chave fixo por cena, sem animação contínua.
+10. **`prefers-reduced-motion`:** os capítulos trocam sem animação (corte direto para o quadro final de cada etapa).
 11. **Pular apresentação** leva direto ao manifesto. Há também o link de acessibilidade “Pular para o conteúdo”.
 
 Parâmetros em `src/config/hero.ts`.
+
+---
+
+## Publicação no GitHub Pages (atual)
+
+O site está em **https://gabrielpkia.github.io/kota-arquitetura/**. A cada `git push` na branch `main`, o workflow `.github/workflows/pages.yml` monta o site com `NEXT_PUBLIC_BASE_PATH=/kota-arquitetura` e publica sozinho (Settings → Pages → Source: GitHub Actions). O formulário de contato só envia mensagens na Netlify; no GitHub Pages use o WhatsApp.
 
 ---
 
