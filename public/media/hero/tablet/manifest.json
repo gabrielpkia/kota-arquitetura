@@ -1,0 +1,20 @@
+{
+  "$comment": "Gerado por scripts/generate-placeholders.mjs (PRÉVIA). Substituído por scripts/video-to-frames.sh ao processar o vídeo definitivo.",
+  "placeholder": true,
+  "variant": "tablet",
+  "frameCount": 180,
+  "width": 1440,
+  "height": 1080,
+  "pattern": "frame_{index}.{ext}",
+  "indexPad": 4,
+  "indexStart": 1,
+  "formats": [
+    "webp"
+  ],
+  "poster": "poster.webp",
+  "focal": {
+    "x": 0.56,
+    "y": 0.53
+  },
+  "totalBytes": 7774094
+}

@@ -1,0 +1,122 @@
+{
+  "$comment": "Roteiro do hero. 'start' e 'end' são frações (0–1) do progresso da rolagem. Usado pelo site (CinematicHero) e pelo gerador de prévia (scripts/generate-placeholders.mjs). Ajuste aqui para sincronizar textos e vídeo definitivo.",
+  "scrollLengthVh": {
+    "desktop": 600,
+    "tablet": 560,
+    "mobile": 520,
+    "reducedMotion": 320
+  },
+  "scenes": [
+    {
+      "id": "visao",
+      "name": "A visão",
+      "start": 0,
+      "end": 0.1,
+      "title": [
+        "Antes de existir,",
+        "tudo começa com um traço."
+      ],
+      "note": null,
+      "align": "left",
+      "script": "o primeiro traço",
+      "body": "Uma residência nasce muito antes da obra: na escuta, no lugar e na luz."
+    },
+    {
+      "id": "projeto",
+      "name": "O projeto",
+      "start": 0.1,
+      "end": 0.23,
+      "title": [
+        "A precisão",
+        "de uma ideia."
+      ],
+      "note": "eixo B — vão livre de 10,00 m",
+      "align": "left",
+      "script": "do conceito…",
+      "body": "Cada eixo, cada vão e cada balanço é resolvido no desenho — para que nada seja improvisado no canteiro."
+    },
+    {
+      "id": "terreno",
+      "name": "O terreno",
+      "start": 0.23,
+      "end": 0.35,
+      "title": [
+        "Do papel",
+        "ao terreno."
+      ],
+      "note": "cota 0,00 — nivelamento",
+      "align": "left",
+      "script": "ao terreno",
+      "body": "Topografia, implantação e a leitura cuidadosa do lote definem como a casa toca o chão."
+    },
+    {
+      "id": "fundacao",
+      "name": "A fundação",
+      "start": 0.35,
+      "end": 0.5,
+      "title": [
+        "Uma base",
+        "para o futuro."
+      ],
+      "note": null,
+      "align": "left",
+      "script": "à fundação",
+      "body": "Fundações calculadas com rigor sustentam a leveza que a arquitetura promete."
+    },
+    {
+      "id": "estrutura",
+      "name": "A estrutura",
+      "start": 0.5,
+      "end": 0.67,
+      "title": [
+        "A forma",
+        "ganha vida."
+      ],
+      "note": "balanço — 8,00 m",
+      "align": "left",
+      "script": "à estrutura",
+      "body": "Pilares, vigas e lajes revelam os grandes vãos e o balanço que dão caráter à casa."
+    },
+    {
+      "id": "acabamentos",
+      "name": "Os acabamentos",
+      "start": 0.67,
+      "end": 0.82,
+      "title": [
+        "Cada detalhe",
+        "tem um propósito."
+      ],
+      "note": "pedra · madeira · concreto",
+      "align": "left",
+      "script": "aos detalhes",
+      "body": "Pedra, madeira e concreto escolhidos e detalhados um a um."
+    },
+    {
+      "id": "revelacao",
+      "name": "A revelação",
+      "start": 0.82,
+      "end": 0.95,
+      "title": [
+        "Da primeira linha",
+        "à última luz."
+      ],
+      "subtitle": "Arquitetura pensada para a sua forma de viver.",
+      "note": null,
+      "align": "left",
+      "emphasis": true,
+      "script": "ao lar",
+      "body": null
+    },
+    {
+      "id": "imersao",
+      "name": "A imersão",
+      "start": 0.95,
+      "end": 1,
+      "title": [],
+      "note": null,
+      "align": "left",
+      "script": null,
+      "body": null
+    }
+  ]
+}
