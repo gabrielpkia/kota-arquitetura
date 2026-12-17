@@ -38,8 +38,11 @@ export const heroConfig = {
   cache: { high: 480, medium: 200, low: 90 },
   /** Suavização do progresso (0 = sem suavização; 1 = travado). Frame-rate independente. */
   smoothing: 0.14,
-  /** Limite de densidade de pixels do canvas */
+  /** Limite de densidade de pixels do canvas (telas de toque: 1.5 — imperceptível em movimento, metade da memória) */
   maxDpr: 2,
+  maxDprTouch: 1.5,
+  /** Teto de memória dos quadros decodificados (MB). iPhone: o Safari encerra a aba se passar do limite. */
+  memoryBudgetMB: { ios: 140, touch: 200, low: 120, default: 450 },
   /** Em conexões lentas / economia de dados, carrega 1 a cada N frames */
   slowConnectionStride: 3,
   /** Mostrar o indicador de carregamento somente após este atraso (ms) */

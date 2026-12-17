@@ -41,6 +41,8 @@ export type FrameSequenceOptions = {
   stride: number;
   smoothing: number;
   maxDpr: number;
+  /** Teto de memória para quadros decodificados (MB). O cache nunca passa disso. */
+  memoryBudgetMB?: number;
   onFirstFrame?: () => void;
   onCoverage?: (ratio: number) => void;
   onError?: (err: unknown) => void;
@@ -77,6 +79,12 @@ export class FrameSequence {
   private controllers = new Set<AbortController>();
   /** Trechos (em índices de frame) com prioridade de carregamento: os capítulos vizinhos */
   private priority: [number, number][] = [];
+  /** Tamanho em que cada quadro é decodificado (≈ tamanho do canvas, nunca maior que a fonte) */
+  private decodeW = 0;
+  private decodeH = 0;
+  /** Limite efetivo de quadros em memória (cacheLimit ∩ orçamento de memória) */
+  private limit = 0;
+  private resizeDecodeOk = true;
 
   constructor(o: FrameSequenceOptions) {
     this.o = o;
@@ -173,6 +181,13 @@ export class FrameSequence {
     this.ctx.imageSmoothingQuality = 'high';
     this.dirty = true;
     this.lastDrawn = -1;
+    // decodifica cada quadro só no tamanho em que ele aparece (cover) — poupa memória no celular
+    const s = Math.min(1, Math.max(c.width / iw, c.height / ih));
+    this.decodeW = Math.max(1, Math.round(iw * s));
+    this.decodeH = Math.max(1, Math.round(ih * s));
+    const bytes = this.decodeW * this.decodeH * 4;
+    const budget = (this.o.memoryBudgetMB ?? 512) * 1024 * 1024;
+    this.limit = Math.max(16, Math.min(this.o.cacheLimit, Math.floor(budget / bytes)));
   }
 
   get coverage() {
@@ -295,7 +310,7 @@ export class FrameSequence {
       if (this.state[i] === 0) return i;
     }
     // 4) recarrega descartados (se o cache permitir)
-    if (this.readyCount < this.o.cacheLimit) {
+    if (this.readyCount < this.limit) {
       for (const i of this.usable) if (this.state[i] === 0) return i;
     }
     return -1;
@@ -309,8 +324,8 @@ export class FrameSequence {
   private pump() {
     if (this.destroyed) return;
     while (this.inflight < this.o.concurrency) {
-      if (this.readyCount + this.inflight >= this.o.cacheLimit) this.evict();
-      if (this.readyCount + this.inflight >= this.o.cacheLimit) break;
+      if (this.readyCount + this.inflight >= this.limit) this.evict();
+      if (this.readyCount + this.inflight >= this.limit) break;
       const i = this.nextIndex();
       if (i < 0) break;
       this.load(i);
@@ -334,7 +349,18 @@ export class FrameSequence {
         const res = await fetch(this.url(i), { signal: ctl.signal, priority: i === 0 ? 'high' : 'auto' } as RequestInit);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const blob = await res.blob();
-        frame = await createImageBitmap(blob);
+        const { width: iw, height: ih } = this.o.manifest;
+        const shrink = this.resizeDecodeOk && this.decodeW < iw * 0.92;
+        if (shrink) {
+          try {
+            frame = await createImageBitmap(blob, { resizeWidth: this.decodeW, resizeHeight: this.decodeH, resizeQuality: 'high' });
+          } catch {
+            this.resizeDecodeOk = false; // navegador sem redimensionamento na decodificação
+            frame = await createImageBitmap(blob);
+          }
+        } else {
+          frame = await createImageBitmap(blob);
+        }
       } else {
         const img = new Image();
         img.decoding = 'async';
@@ -424,9 +450,17 @@ function canDecode(src: string) {
   });
 }
 
+/** iPhone/iPad (inclui iPad com "versão desktop"): o Safari não informa a memória e encerra a aba ao excedê-la */
+export function isIOS(): boolean {
+  const ua = navigator.userAgent;
+  return /iP(hone|ad|od)/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+}
+
 export function deviceTier(): 'high' | 'medium' | 'low' {
   const nav = navigator as Navigator & { deviceMemory?: number; hardwareConcurrency?: number };
-  const mem = nav.deviceMemory ?? 8;
+  const touch = window.matchMedia('(pointer: coarse)').matches;
+  // sem deviceMemory (Safari, Firefox): celulares e tablets são tratados com cautela
+  const mem = nav.deviceMemory ?? (isIOS() || touch ? 3 : 8);
   const cores = nav.hardwareConcurrency ?? 8;
   if (mem <= 2 || cores <= 2) return 'low';
   if (mem <= 4 || cores <= 4) return 'medium';

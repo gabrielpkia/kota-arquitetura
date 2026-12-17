@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { heroConfig, heroScenes, type HeroScene, type HeroVariantName } from '@/config/hero';
-import { FrameSequence, deviceTier, isSlowConnection, pickFormat, type FrameManifest } from '@/lib/hero/FrameSequence';
+import { FrameSequence, deviceTier, isIOS, isSlowConnection, pickFormat, type FrameManifest } from '@/lib/hero/FrameSequence';
 import { gsap, ScrollTrigger, getLenis, prefersReducedMotion, scrollToTarget, setHeroRelease } from '@/lib/motion';
 import styles from './CinematicHero.module.css';
 
@@ -109,6 +109,8 @@ export default function CinematicHero({ scenes = heroScenes, basePath = heroConf
         const format = await pickFormat(manifest.formats);
         const tier = deviceTier();
         const slow = isSlowConnection();
+        const ios = isIOS();
+        const touch = window.matchMedia('(pointer: coarse)').matches;
         engineRef.current?.destroy();
         const engine = new FrameSequence({
           canvas: canvasRef.current,
@@ -117,9 +119,16 @@ export default function CinematicHero({ scenes = heroScenes, basePath = heroConf
           format,
           concurrency: slow ? 3 : heroConfig.concurrency,
           cacheLimit: heroConfig.cache[tier],
-          stride: slow ? heroConfig.slowConnectionStride : tier === 'low' ? 2 : 1,
+          stride: slow ? heroConfig.slowConnectionStride : tier === 'low' || ios ? 2 : 1,
           smoothing: reduced ? 1 : heroConfig.smoothing,
-          maxDpr: tier === 'low' ? 1 : heroConfig.maxDpr,
+          maxDpr: tier === 'low' ? 1 : touch ? heroConfig.maxDprTouch : heroConfig.maxDpr,
+          memoryBudgetMB: ios
+            ? heroConfig.memoryBudgetMB.ios
+            : tier === 'low'
+              ? heroConfig.memoryBudgetMB.low
+              : touch
+                ? heroConfig.memoryBudgetMB.touch
+                : heroConfig.memoryBudgetMB.default,
           onFirstFrame: () => {
             if (cancelled) return;
             setFirstFrame(true);
